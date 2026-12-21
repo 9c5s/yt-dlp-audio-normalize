@@ -106,13 +106,18 @@ jobs:
 
   test-gate:
     if: always()
-    needs: [test]
+    needs: [changes, test]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - run: |
+          # changes が失敗すると test はスキップ扱いになる
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            exit 1
+          fi
           if [ "$TEST_RESULT" = "failure" ] || [ "$TEST_RESULT" = "cancelled" ]; then
             exit 1
           fi
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           TEST_RESULT: ${{ needs.test.result }}

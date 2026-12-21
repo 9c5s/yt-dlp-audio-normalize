@@ -13,7 +13,8 @@ jobs:
   ci:
     # branch pushではCIが別途走るためスキップし, tag push/手動実行時のみ呼び出す
     if: github.event_name != 'push' || github.ref_type == 'tag'
-    uses: ./.github/workflows/ci.yml
+    # actionlint が $/ 記法に対応していないため ./ を使う
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
       issues: write
