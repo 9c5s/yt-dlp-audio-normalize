@@ -272,6 +272,19 @@ class TestOriginalFilePreserved:
         assert "ドライラン" in messages[-1]
         assert not any("完了" in message for message in messages)
 
+    def test_skipped_file_not_reported_as_completed(self, make_pp, make_audio) -> None:
+        """threshold により省略された場合に完了ではなく省略と表示されること"""
+        path = make_audio("a.mp3", "libmp3lame")
+        original = path.read_bytes()
+        pp = make_pp(["--threshold", "50"])
+
+        pp.run({"filepath": str(path), "ext": "mp3", "acodec": "mp3"})
+
+        messages = [call.args[0] for call in pp.to_screen.call_args_list]
+        assert "省略" in messages[-1]
+        assert not any("完了" in message for message in messages)
+        assert path.read_bytes() == original
+
     def test_replaygain_tags_original(self, make_pp, make_audio) -> None:
         """replaygainの場合に音声を保持したままタグが書き込まれること"""
         path = make_audio("a.mp3", "libmp3lame")

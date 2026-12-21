@@ -305,6 +305,37 @@ class TestBuildNormalizeKwargs:
         assert result == {"sample_rate": "48k"}
         pp.report_warning.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("arg", "expected"),
+        [
+            ("--target-level=-16", {"target_level": -16.0}),
+            ("-t=-16", {"target_level": -16.0}),
+            ("--dual-mono=true", {"dual_mono": True}),
+            ("--dual-mono=false", {"dual_mono": False}),
+            ("--pre-filter=volume=2", {"pre_filter": "volume=2"}),
+        ],
+    )
+    def test_value_joined_with_equal_sign(
+        self, make_pp, arg: str, expected: dict
+    ) -> None:
+        """= でつないだ値がフラグの値として扱われること"""
+        pp = make_pp([arg, "-c:a", "aac"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {**expected, "audio_codec": "aac"}
+
+    def test_invalid_value_joined_with_equal_sign_warns(self, make_pp) -> None:
+        """= でつないだ値を変換できない場合に警告が出て無視されること"""
+        pp = make_pp(["--target-level=loud"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {}
+        pp.report_warning.assert_called_once_with(
+            "無効な引数値です: --target-level loud"
+        )
+
     def test_negated_bool_flag_becomes_false(self, make_pp) -> None:
         """--no-で始まる bool 型フラグが False になること"""
         pp = make_pp(["--no-keep-bit-depth"])

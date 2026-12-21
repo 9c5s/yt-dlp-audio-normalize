@@ -270,6 +270,13 @@ class AudioNormalizePP(PostProcessor):
         kwargs.update(self._kwargs_from_ppa())
         return kwargs
 
+    @staticmethod
+    def _convert(converter: Callable[[str], Any], value: str) -> Any:  # noqa: ANN401
+        """文字列をパラメータの値に変換する"""
+        if converter is bool:
+            return value.lower() in ("true", "1", "yes")
+        return converter(value)
+
     def _kwargs_from_cli(self) -> dict[str, Any]:
         """--use-postprocessor経由のkwargsを型変換して返す
 
@@ -291,14 +298,11 @@ class AudioNormalizePP(PostProcessor):
                 if typ is None:
                     continue
                 param_name = key
-            if typ is bool:
-                kwargs[param_name] = str_val.lower() in ("true", "1", "yes")
-            else:
-                try:
-                    kwargs[param_name] = typ(str_val)
-                except (ValueError, TypeError):
-                    msg = f"無効なパラメータです: {key}={str_val}"
-                    self.report_warning(msg)
+            try:
+                kwargs[param_name] = self._convert(typ, str_val)
+            except (ValueError, TypeError):
+                msg = f"無効なパラメータです: {key}={str_val}"
+                self.report_warning(msg)
         return kwargs
 
     def _kwargs_from_ppa(self) -> dict[str, Any]:
@@ -310,32 +314,31 @@ class AudioNormalizePP(PostProcessor):
         )
         param_map = self._build_param_map()
         args_iter = iter(args)
-        for key in args_iter:
-            if key.startswith("--no-"):
-                positive = param_map.get(key.replace("--no-", "--", 1))
+        for arg in args_iter:
+            if arg.startswith("--no-"):
+                positive = param_map.get(arg.replace("--no-", "--", 1))
                 if positive and positive[1] is bool:
                     kwargs[positive[0]] = False
                 continue
-            mapping = param_map.get(key)
+            flag, separator, joined_value = arg.partition("=")
+            mapping = param_map.get(flag)
             if not mapping:
                 # 未知のフラグはスキップする
                 # 値付きフラグの場合その値も次のイテレーションでキーとして処理されるが、
                 # param_mapのキーは全て"-"で始まるため通常の値は再びここでスキップされる
                 continue
-            param_name, param_type = mapping
-            if param_type is bool:
+            param_name, converter = mapping
+            if converter is bool and not separator:
                 kwargs[param_name] = True
-            else:
-                try:
-                    value = next(args_iter)
-                    try:
-                        kwargs[param_name] = param_type(value)
-                    except (ValueError, TypeError):
-                        msg = f"無効な引数値です: {key} {value}"
-                        self.report_warning(msg)
-                except StopIteration:
-                    msg = f"引数の値がありません: {key}"
-                    self.report_warning(msg)
+                continue
+            value = joined_value if separator else next(args_iter, None)
+            if value is None:
+                self.report_warning(f"引数の値がありません: {flag}")
+                continue
+            try:
+                kwargs[param_name] = self._convert(converter, value)
+            except (ValueError, TypeError):
+                self.report_warning(f"無効な引数値です: {flag} {value}")
         return kwargs
 
     def _probe_audio(self, filepath: str) -> dict[str, Any]:
@@ -383,8 +386,12 @@ class AudioNormalizePP(PostProcessor):
     @staticmethod
     def _run_ffmpeg_normalize(
         input_path: str, output_path: str, norm_kwargs: dict[str, Any]
-    ) -> None:
-        """正規化を実行し、ファイル単位の失敗を例外として送出する"""
+    ) -> bool:
+        """正規化を実行し、ファイル単位の失敗を例外として送出する
+
+        Returns:
+            音量が目標に近く、正規化が省略された場合は True
+        """
         norm = FFmpegNormalize(**norm_kwargs)
         norm.add_media_file(input_path, output_path)
         # 個々のファイルの失敗は例外にならず、status に記録される
@@ -392,6 +399,7 @@ class AudioNormalizePP(PostProcessor):
         for media_file in norm.media_files:
             if media_file.status == "error":
                 raise FFmpegNormalizeError(media_file.error)
+        return any(media_file.status == "skipped" for media_file in norm.media_files)
 
     @staticmethod
     def _copy_ogg_cover(source: Path, target: Path) -> None:
@@ -449,7 +457,7 @@ class AudioNormalizePP(PostProcessor):
                 **self._build_normalize_kwargs(),
             }
             with self._ffmpeg_location_env():
-                self._run_ffmpeg_normalize(str(path), tmp_path, norm_kwargs)
+                skipped = self._run_ffmpeg_normalize(str(path), tmp_path, norm_kwargs)
             # dry_run や replaygain では出力ファイルが書き込まれない
             if Path(tmp_path).stat().st_size > 0:
                 if not norm_kwargs.get("video_disable"):
@@ -457,6 +465,8 @@ class AudioNormalizePP(PostProcessor):
                 self._replace_file(Path(tmp_path), path)
             if norm_kwargs.get("dry_run"):
                 msg = f"ドライランのため、ファイルは変更していません: {path.name}"
+            elif skipped:
+                msg = f"音量が目標に近いため、正規化を省略しました: {path.name}"
             else:
                 msg = f"音量正規化が完了しました: {path.name}"
             self.to_screen(msg)  # pyright: ignore[reportCallIssue]
