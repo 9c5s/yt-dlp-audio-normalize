@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-22
+
+### Changed
+
+- Python 3.15 サポートを追加
+- ffmpeg-normalize の下限を 1.46.2、yt-dlp の下限を 2026.12.12 に引き上げ
+
+### Removed
+
+- **破壊的変更**: Python 3.10 のサポートを終了
+
 ## [0.3.2] - 2026-12-22
 
 ### Changed

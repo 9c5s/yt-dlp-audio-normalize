@@ -1,9 +1,9 @@
 [project]
 name = "yt-dlp-audio-normalize"
-version = "0.3.2"
+version = "0.4.0"
 description = "yt-dlp postprocessor plugin for audio normalization using ffmpeg-normalize"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Unlicense"
 license-files = ["LICENSE"]
 authors = [{ name = "9c5s" }]
@@ -11,16 +11,16 @@ keywords = ["audio", "ffmpeg", "loudness", "normalization", "yt-dlp"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-  "ffmpeg-normalize>=1.40.0",
-  "yt-dlp>=2026.3.17",
+  "ffmpeg-normalize>=1.46.2",
+  "yt-dlp>=2026.12.12",
 ]
 
 [project.urls]
@@ -29,17 +29,17 @@ Repository = "https://github.com/9c5s/yt-dlp-audio-normalize"
 
 [dependency-groups]
 dev = [
-  "actionlint-py>=1.7.12.24",
-  "commitizen>=4.13.10",
-  "lefthook>=2.1.6",
-  "pyright>=1.1.409",
-  "ruff>=0.15.12",
-  "tombi>=0.10.1",
-  "zizmor>=1.24.1",
+  "actionlint-py>=1.7.12.25",
+  "commitizen>=4.20.1",
+  "lefthook>=2.3.3",
+  "pyright>=1.1.414",
+  "ruff>=0.17.7",
+  "tombi>=1.12.0",
+  "zizmor>=1.33.1",
   { include-group = "test" },
 ]
 test = [
-  "pytest>=9.0.3",
+  "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
 ]
 
@@ -74,7 +74,7 @@ addopts = [
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 88
 indent-width = 4
 preview = true
