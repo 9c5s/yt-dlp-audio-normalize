@@ -120,6 +120,17 @@ class TestOriginalFilePreserved:
 
         assert path.read_bytes() == original
 
+    def test_dry_run_not_reported_as_completed(self, make_pp, make_audio) -> None:
+        """dry_run の場合に完了ではなくドライランであることが表示されること"""
+        path = make_audio("a.mp3", "libmp3lame")
+        pp = make_pp(ppa_args=["-n"])
+
+        pp.run({"filepath": str(path), "ext": "mp3", "acodec": "mp3"})
+
+        messages = [call.args[0] for call in pp.to_screen.call_args_list]
+        assert "ドライラン" in messages[-1]
+        assert not any("完了" in message for message in messages)
+
     def test_replaygain_tags_original(self, make_pp, make_audio) -> None:
         """replaygainの場合に音声を保持したままタグが書き込まれること"""
         path = make_audio("a.mp3", "libmp3lame")

@@ -370,7 +370,10 @@ class AudioNormalizePP(PostProcessor):
             # dry_run や replaygain では出力ファイルが書き込まれない
             if Path(tmp_path).stat().st_size > 0:
                 shutil.move(tmp_path, str(path))
-            msg = f"音量正規化が完了しました: {path.name}"
+            if norm_kwargs.get("dry_run"):
+                msg = f"ドライランのため、ファイルは変更していません: {path.name}"
+            else:
+                msg = f"音量正規化が完了しました: {path.name}"
             self.to_screen(msg)  # pyright: ignore[reportCallIssue]
         except (FFmpegNormalizeError, OSError) as e:
             self.report_warning(f"音量正規化に失敗しました: {e}")

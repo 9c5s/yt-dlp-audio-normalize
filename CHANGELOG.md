@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `dry_run` を指定したときに、正規化が完了したと表示される不具合を修正
+
 ## [0.4.0] - 2026-12-22
 
 ### Changed
