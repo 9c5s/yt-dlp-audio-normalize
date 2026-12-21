@@ -53,7 +53,7 @@ yt-dlp --ppa "AudioNormalize:-t -14.0 -c:a aac -b:a 128k" URL
 | ---------- | ------ | ---- |
 | `extension` | `ext` | 出力ファイルの拡張子 |
 | `audio_codec` | ファイルの実際のコーデック | 音声コーデック(デコーダ名→エンコーダ名に自動変換、取得できない場合は `acodec` を使用) |
-| `sample_rate` | `asr` | サンプルレート(未取得時は 48000 Hz) |
+| `sample_rate` | ファイルの実際のサンプルレート | サンプルレート(取得できない場合は `asr`、それもない場合は 48000 Hz を使用) |
 | `audio_bitrate` | `abr` | 音声ビットレート |
 
 ユーザーが明示的に指定した値は自動推定値より優先される。
@@ -73,6 +73,16 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 
 `FFmpegNormalize.__init__()` のすべてのスカラーパラメータは、ロングフラグ(例: `--target-level`, `--audio-codec`)で自動的にサポートされる
 
+真偽値のパラメータは、`--ppa` では `--no-` を付けると無効化できる(例: `--no-keep-bit-depth`)
+
+ffmpeg の追加オプションは、全体を引用符で囲んで指定する
+
+```bash
+yt-dlp --ppa "AudioNormalize:-e '-movflags +faststart'" URL
+```
+
+ffmpeg は、yt-dlp の `--ffmpeg-location` で指定した場所のものが正規化にも使われる
+
 ### ショートフラグ
 
 | フラグ | パラメータ | 説明 |
@@ -87,6 +97,7 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 | `-ar` | `sample_rate` | サンプルレート |
 | `-ac` | `audio_channels` | 音声チャンネル数 |
 | `-koa` | `keep_original_audio` | 元の音声を保持 |
+| `-as` | `audio_streams` | 正規化する音声ストリームの番号(カンマ区切り) |
 | `-prf` | `pre_filter` | プリフィルター |
 | `-pof` | `post_filter` | ポストフィルター |
 | `-vn` | `video_disable` | 映像を無効化 |
@@ -94,6 +105,8 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 | `-sn` | `subtitle_disable` | 字幕を無効化 |
 | `-mn` | `metadata_disable` | メタデータを無効化 |
 | `-cn` | `chapters_disable` | チャプターを無効化 |
+| `-ei` | `extra_input_options` | ffmpeg の追加の入力オプション |
+| `-e` | `extra_output_options` | ffmpeg の追加の出力オプション |
 | `-ofmt` | `output_format` | 出力フォーマット |
 | `-ext` | `extension` | 拡張子 |
 | `-d` | `debug` | デバッグモード |

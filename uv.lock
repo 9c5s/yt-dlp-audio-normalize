@@ -1005,10 +1005,11 @@ wheels = [
 
 [[package]]
 name = "yt-dlp-audio-normalize"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "ffmpeg-normalize" },
+    { name = "mutagen" },
     { name = "yt-dlp" },
 ]
 
@@ -1032,6 +1033,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "ffmpeg-normalize", specifier = ">=1.46.2" },
+    { name = "mutagen", specifier = ">=1.47.0" },
     { name = "yt-dlp", specifier = ">=2026.12.12" },
 ]
 

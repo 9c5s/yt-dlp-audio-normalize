@@ -13,8 +13,10 @@ pre_process等の他のwhen値を指定した場合は再配置されない。
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
+import shlex
 import shutil
 import tempfile
 import types
@@ -31,7 +33,9 @@ from typing import (
     get_type_hints,
 )
 
+import mutagen
 from ffmpeg_normalize import FFmpegNormalize, FFmpegNormalizeError
+from mutagen.ogg import OggFileType
 from yt_dlp.postprocessor.common import PostProcessor
 from yt_dlp.postprocessor.ffmpeg import (  # pyright: ignore[reportMissingTypeStubs]
     FFmpegPostProcessor,
@@ -39,7 +43,14 @@ from yt_dlp.postprocessor.ffmpeg import (  # pyright: ignore[reportMissingTypeSt
 from yt_dlp.utils import PostProcessingError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+
     from yt_dlp.extractor.common import _InfoDict  # pyright: ignore[reportPrivateUsage]
+
+
+def _parse_stream_indices(value: str) -> list[int]:
+    """カンマ区切りのストリーム番号を整数のリストに変換する"""
+    return [int(index) for index in value.split(",")]
 
 
 class AudioNormalizePP(PostProcessor):
@@ -50,6 +61,7 @@ class AudioNormalizePP(PostProcessor):
     FFmpegNormalize.__init__の全スカラーパラメータを長形式フラグで自動サポートし、
     短縮フラグも提供する
     bool型パラメータは値なしフラグとして指定可能(例: --dual-mono)
+    --no- を付けると無効化できる(例: --no-keep-bit-depth)
     PPA引数が指定された場合、--use-postprocessor経由のkwargsより優先される
 
     whenを省略した場合、set_downloaderでpost_processからafter_moveへ自動的に
@@ -76,6 +88,7 @@ class AudioNormalizePP(PostProcessor):
         "-ar": "sample_rate",
         "-ac": "audio_channels",
         "-koa": "keep_original_audio",
+        "-as": "audio_streams",
         # フィルタ
         "-prf": "pre_filter",
         "-pof": "post_filter",
@@ -85,6 +98,9 @@ class AudioNormalizePP(PostProcessor):
         "-sn": "subtitle_disable",
         "-mn": "metadata_disable",
         "-cn": "chapters_disable",
+        # 入出力オプション
+        "-ei": "extra_input_options",
+        "-e": "extra_output_options",
         # 出力形式
         "-ofmt": "output_format",
         "-ext": "extension",
@@ -94,9 +110,13 @@ class AudioNormalizePP(PostProcessor):
         "-pr": "progress",
     }
 
-    # アノテーションと実際の使用法が乖離しているパラメータの型オーバーライド
-    _TYPE_OVERRIDES: ClassVar[dict[str, type]] = {
+    # アノテーションから変換方法を導出できないパラメータの変換関数
+    _TYPE_OVERRIDES: ClassVar[dict[str, Callable[[str], Any]]] = {
         "audio_bitrate": str,  # 型注釈はfloatだが実際はstr("192k"等)を受け付ける
+        "sample_rate": str,  # 型注釈は数値だが実際は str ("48k" 等) を受け付ける
+        "audio_streams": _parse_stream_indices,
+        "extra_input_options": shlex.split,
+        "extra_output_options": shlex.split,
     }
 
     # yt-dlpのデコーダ名 -> ffmpegエンコーダ名の変換マッピング
@@ -162,23 +182,24 @@ class AudioNormalizePP(PostProcessor):
 
     @staticmethod
     @functools.cache
-    def _build_param_map() -> dict[str, tuple[str, type]]:
-        """PPA引数フラグから(パラメータ名, 型)へのマッピングを自動構築する
+    def _build_param_map() -> dict[str, tuple[str, Callable[[str], Any]]]:
+        """PPA引数フラグから(パラメータ名, 変換関数)へのマッピングを自動構築する
 
         __init__の型アノテーションから長形式フラグと型を自動生成し、
         短縮フラグと型オーバーライドをマージする
         """
         hints = get_type_hints(FFmpegNormalize.__init__)
-        param_map: dict[str, tuple[str, type]] = {}
+        param_map: dict[str, tuple[str, Callable[[str], Any]]] = {}
         for param_name, hint in hints.items():
             if param_name == "return":
                 continue
-            scalar_type = AudioNormalizePP._extract_scalar_type(hint)
-            if scalar_type is None:
+            converter = AudioNormalizePP._TYPE_OVERRIDES.get(
+                param_name, AudioNormalizePP._extract_scalar_type(hint)
+            )
+            if converter is None:
                 continue
-            actual_type = AudioNormalizePP._TYPE_OVERRIDES.get(param_name, scalar_type)
             long_flag = "--" + param_name.replace("_", "-")
-            param_map[long_flag] = (param_name, actual_type)
+            param_map[long_flag] = (param_name, converter)
         for flag, param_name in AudioNormalizePP._SHORT_FLAGS.items():
             long_flag = "--" + param_name.replace("_", "-")
             if long_flag in param_map:
@@ -187,14 +208,14 @@ class AudioNormalizePP(PostProcessor):
 
     @staticmethod
     @functools.cache
-    def _build_type_map() -> dict[str, type]:
-        """パラメータ名から型への逆引きマップを構築する
+    def _build_type_map() -> dict[str, Callable[[str], Any]]:
+        """パラメータ名から変換関数への逆引きマップを構築する
 
-        _build_param_map()のフラグ→(パラメータ名, 型)マッピングを元に、
-        パラメータ名→型のマッピングを構築する
+        _build_param_map()のフラグ→(パラメータ名, 変換関数)マッピングを元に、
+        パラメータ名→変換関数のマッピングを構築する
         同一パラメータ名に複数フラグが対応する場合は最初の型を採用する
         """
-        type_map: dict[str, type] = {}
+        type_map: dict[str, Callable[[str], Any]] = {}
         for name, typ in AudioNormalizePP._build_param_map().values():
             type_map.setdefault(name, typ)
         return type_map
@@ -208,7 +229,7 @@ class AudioNormalizePP(PostProcessor):
         戻り値は_normalize_fileで辞書アンパック({**defaults, **user_kwargs})により
         ユーザー指定値とマージされるため、ユーザー指定値が優先される
 
-        sample_rate: asrがあればその値を使い、
+        sample_rate: asr (実際のファイルから取得した値を優先) があればその値を使い、
             なければ_DEFAULT_SAMPLE_RATEにフォールバック
         audio_bitrate: abr(kbps, float)を"Nk"形式の文字列に変換する
             なければスキップ
@@ -290,6 +311,11 @@ class AudioNormalizePP(PostProcessor):
         param_map = self._build_param_map()
         args_iter = iter(args)
         for key in args_iter:
+            if key.startswith("--no-"):
+                positive = param_map.get(key.replace("--no-", "--", 1))
+                if positive and positive[1] is bool:
+                    kwargs[positive[0]] = False
+                continue
             mapping = param_map.get(key)
             if not mapping:
                 # 未知のフラグはスキップする
@@ -312,14 +338,47 @@ class AudioNormalizePP(PostProcessor):
                     self.report_warning(msg)
         return kwargs
 
-    def _probe_audio_codec(self, filepath: str) -> str | None:
-        """ファイルの実際の音声コーデック名を取得する 取得できない場合は None を返す"""
+    def _probe_audio(self, filepath: str) -> dict[str, Any]:
+        """ファイルの実際の acodec と asr を取得する 取得できない項目は含めない"""
         downloader = cast("Any", self)._downloader  # noqa: SLF001
         prober = cast("Any", FFmpegPostProcessor(downloader))
+        audio: dict[str, Any] = {}
+        with contextlib.suppress(PostProcessingError):
+            acodec = prober.get_audio_codec(filepath)
+            if acodec:
+                audio["acodec"] = acodec
+        with contextlib.suppress(PostProcessingError):
+            streams = prober.get_metadata_object(filepath).get("streams", [])
+            rates = [
+                int(stream.get("sample_rate", 0))
+                for stream in streams
+                if stream.get("codec_type") == "audio"
+            ]
+            if rates and rates[0]:
+                audio["asr"] = rates[0]
+        return audio
+
+    @contextlib.contextmanager
+    def _ffmpeg_location_env(self) -> Generator[None]:
+        """yt-dlp の --ffmpeg-location を ffmpeg-normalize に環境変数で伝える"""
+        downloader = cast("Any", self)._downloader  # noqa: SLF001
+        executable = cast("Any", FFmpegPostProcessor(downloader)).executable
+        if executable in (None, "ffmpeg"):
+            yield
+            return
+        # yt-dlp は Windows でも拡張子のないパスを返す場合がある
+        path = Path(executable).absolute()
+        if not path.is_file():
+            path = path.with_name(f"{path.name}.exe")
+        original = os.environ.get("FFMPEG_PATH")
+        os.environ["FFMPEG_PATH"] = str(path)
         try:
-            return cast("str | None", prober.get_audio_codec(filepath))
-        except PostProcessingError:
-            return None
+            yield
+        finally:
+            if original is None:
+                del os.environ["FFMPEG_PATH"]
+            else:
+                os.environ["FFMPEG_PATH"] = original
 
     @staticmethod
     def _run_ffmpeg_normalize(
@@ -333,6 +392,29 @@ class AudioNormalizePP(PostProcessor):
         for media_file in norm.media_files:
             if media_file.status == "error":
                 raise FFmpegNormalizeError(media_file.error)
+
+    @staticmethod
+    def _copy_ogg_cover(source: Path, target: Path) -> None:
+        """正規化で失われる Ogg 系のカバー画像を引き継ぐ"""
+        if source.suffix.lower() not in {".ogg", ".opus"}:
+            return
+        key = "metadata_block_picture"
+        original, normalized = (
+            cast("Any", mutagen).File(path) for path in (source, target)
+        )
+        both_ogg = all(isinstance(f, OggFileType) for f in (original, normalized))
+        if both_ogg and key in original:
+            normalized[key] = original[key]
+            normalized.save()
+
+    @staticmethod
+    def _replace_file(source: Path, target: Path) -> None:
+        """置換先の権限を維持したままファイルを置換する"""
+        mode = target.stat().st_mode
+        shutil.move(source, target)
+        # 権限の変更を許可しないファイルシステムがある
+        with contextlib.suppress(OSError):
+            target.chmod(mode)
 
     def _normalize_file(self, filepath: str, information: _InfoDict) -> None:
         """指定されたファイルの音量を正規化する
@@ -358,24 +440,27 @@ class AudioNormalizePP(PostProcessor):
             return
 
         try:
-            # acodec は RFC 6381 表記 (mp4a.40.2 等) や音声抽出前の値の場合がある
-            acodec = self._probe_audio_codec(filepath)
-            if acodec:
-                information = cast("_InfoDict", {**information, "acodec": acodec})
+            # information は RFC 6381 表記 (mp4a.40.2 等) や音声抽出前の値の場合がある
+            information = cast(
+                "_InfoDict", {**information, **self._probe_audio(filepath)}
+            )
             norm_kwargs = {
                 **self._infer_defaults(information),
                 **self._build_normalize_kwargs(),
             }
-            self._run_ffmpeg_normalize(str(path), tmp_path, norm_kwargs)
+            with self._ffmpeg_location_env():
+                self._run_ffmpeg_normalize(str(path), tmp_path, norm_kwargs)
             # dry_run や replaygain では出力ファイルが書き込まれない
             if Path(tmp_path).stat().st_size > 0:
-                shutil.move(tmp_path, str(path))
+                if not norm_kwargs.get("video_disable"):
+                    self._copy_ogg_cover(path, Path(tmp_path))
+                self._replace_file(Path(tmp_path), path)
             if norm_kwargs.get("dry_run"):
                 msg = f"ドライランのため、ファイルは変更していません: {path.name}"
             else:
                 msg = f"音量正規化が完了しました: {path.name}"
             self.to_screen(msg)  # pyright: ignore[reportCallIssue]
-        except (FFmpegNormalizeError, OSError) as e:
+        except (FFmpegNormalizeError, mutagen.MutagenError, OSError) as e:
             self.report_warning(f"音量正規化に失敗しました: {e}")
         finally:
             Path(tmp_path).unlink(missing_ok=True)

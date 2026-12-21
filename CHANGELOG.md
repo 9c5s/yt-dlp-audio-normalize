@@ -5,11 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-22
+
+### Added
+
+- `-as` (`audio_streams`)、`-ei` (`extra_input_options`)、`-e` (`extra_output_options`) に対応
+- `--ppa` で `--no-keep-bit-depth` のように `--no-` を付けて、真偽値のパラメータを無効にする指定に対応
+- `-ar 48k` のような単位付きのサンプルレートに対応
+
+### Changed
+
+- `sample_rate` の自動推定で、`asr` より実際のファイルのサンプルレートを優先するように変更
 
 ### Fixed
 
 - `dry_run` を指定したときに、正規化が完了したと表示される不具合を修正
+- Linux などで、正規化後のファイルの権限が 0600 に変わる不具合を修正
+- yt-dlp の `--ffmpeg-location` が正規化に使われない不具合を修正
+- opus と ogg のカバー画像が正規化で失われる不具合を修正
+- 44.1 kHz の音声を `-x` で opus に変換した場合に正規化が失敗する不具合を修正
 
 ## [0.4.0] - 2026-12-22
 
