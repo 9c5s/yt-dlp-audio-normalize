@@ -145,3 +145,17 @@ class TestOriginalFilePreserved:
         tags = {key.lower() for key in _probe(path)["format"].get("tags", {})}
         assert "replaygain_track_gain" in tags
         assert _measure_loudness(path) == pytest.approx(loudness, abs=0.1)
+
+
+class TestFileAttributes:
+    """正規化後も元ファイルの属性が引き継がれること"""
+
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX のファイル権限を対象とする")
+    def test_file_mode_preserved(self, make_pp, make_audio) -> None:
+        """元ファイルの権限が維持されること"""
+        path = make_audio("a.mp3", "libmp3lame")
+        path.chmod(0o644)
+
+        make_pp().run({"filepath": str(path), "ext": "mp3", "acodec": "mp3"})
+
+        assert path.stat().st_mode & 0o777 == 0o644
