@@ -75,6 +75,8 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 
 真偽値のパラメータは、`--ppa` では `--no-` を付けると無効化できる(例: `--no-keep-bit-depth`)
 
+`-as` で選択しなかった音声ストリームは、`--keep-other-audio` を付けない限り出力に含まれない
+
 ffmpeg の追加オプションは、全体を引用符で囲んで指定する
 
 ```bash
