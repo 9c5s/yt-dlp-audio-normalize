@@ -187,6 +187,17 @@ class TestBuildParamMap:
 
         assert result[short_flag] == result[long_flag]
 
+    @patch(
+        "yt_dlp_plugins.postprocessor.audio_normalize.get_type_hints",
+        return_value={"target_level": float, "unknown_list": list[str] | None},
+    )
+    def test_list_param_without_converter_excluded(self, mock_hints: MagicMock) -> None:
+        """変換方法が定義されていない list 型パラメータが除外されること"""
+        result = AudioNormalizePP._build_param_map.__wrapped__()
+
+        assert "--target-level" in result
+        assert "--unknown-list" not in result
+
     def test_dual_mono_flag_has_bool_type(self) -> None:
         """--dual-monoの型がboolであること"""
         result = AudioNormalizePP._build_param_map()

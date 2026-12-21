@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import mutagen
 import pytest
 from mutagen.flac import Picture
+from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 
 # CIではffmpegの欠落をスキップではなく失敗として検出する
 pytestmark = pytest.mark.skipif(
@@ -165,6 +166,17 @@ class TestFfmpegLocation:
 
         pp.report_warning.assert_not_called()
         assert _measure_loudness(path) != pytest.approx(loudness, abs=1.0)
+
+    def test_exe_extension_completed(self, make_pp, tmp_path: Path) -> None:
+        """yt-dlp が拡張子のないパスを返した場合に .exe のファイルが使われること"""
+        executable = tmp_path / "ffmpeg.exe"
+        executable.touch()
+
+        with (
+            patch.object(FFmpegPostProcessor, "executable", str(tmp_path / "ffmpeg")),
+            make_pp()._ffmpeg_location_env(),
+        ):
+            assert os.environ["FFMPEG_PATH"] == str(executable)
 
     def test_existing_environment_restored(
         self, make_pp, make_audio, monkeypatch
