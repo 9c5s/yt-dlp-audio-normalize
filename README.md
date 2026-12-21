@@ -52,7 +52,7 @@ yt-dlp --ppa "AudioNormalize:-t -14.0 -c:a aac -b:a 128k" URL
 | パラメータ | ソース | 説明 |
 | ---------- | ------ | ---- |
 | `extension` | `ext` | 出力ファイルの拡張子 |
-| `audio_codec` | `acodec` | 音声コーデック(デコーダ名→エンコーダ名に自動変換) |
+| `audio_codec` | ファイルの実際のコーデック | 音声コーデック(デコーダ名→エンコーダ名に自動変換、取得できない場合は `acodec` を使用) |
 | `sample_rate` | `asr` | サンプルレート(未取得時は 48000 Hz) |
 | `audio_bitrate` | `abr` | 音声ビットレート |
 

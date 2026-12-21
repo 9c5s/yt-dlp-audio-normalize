@@ -948,7 +948,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ffmpeg-normalize", specifier = ">=1.37.6" },
+    { name = "ffmpeg-normalize", specifier = ">=1.40.0" },
     { name = "yt-dlp", specifier = ">=2026.3.17" },
 ]
 

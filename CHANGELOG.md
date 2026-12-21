@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-22
+
+### Changed
+
+- ffmpeg-normalize の下限を 1.40.0 に引き上げ
+
+### Fixed
+
+- 正規化に失敗したときに元ファイルが空のファイルで上書きされる不具合を修正
+- `dry_run` または `replaygain` を指定したときに元ファイルが空のファイルで上書きされる不具合を修正
+- `acodec` が `mp4a.40.2` などの表記の場合や、`-x` で音声形式を変換した場合に正規化が失敗する不具合を修正
+
 ## [0.3.1] - 2026-03-11
 
 ### Changed
