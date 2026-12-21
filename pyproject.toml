@@ -19,7 +19,7 @@ classifiers = [
   "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-  "ffmpeg-normalize>=1.37.6",
+  "ffmpeg-normalize>=1.40.0",
   "yt-dlp>=2026.3.17",
 ]
 

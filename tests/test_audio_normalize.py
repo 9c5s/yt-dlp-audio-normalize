@@ -10,6 +10,7 @@ from ffmpeg_normalize import FFmpegNormalizeError
 from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor import plugin_pps
 from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.utils import PostProcessingError
 
 import yt_dlp_plugins.postprocessor.audio_normalize
 from yt_dlp_plugins.postprocessor.audio_normalize import AudioNormalizePP
@@ -532,6 +533,29 @@ class TestNormalizeFile:
         assert call_kwargs["audio_codec"] == "libopus"
         assert call_kwargs["sample_rate"] == 44100
         assert call_kwargs["audio_bitrate"] == "128k"
+
+    @patch(
+        "yt_dlp.postprocessor.ffmpeg.FFmpegPostProcessor.get_audio_codec",
+        side_effect=PostProcessingError("ffprobe and ffmpeg not found"),
+    )
+    @patch("yt_dlp_plugins.postprocessor.audio_normalize.FFmpegNormalize")
+    def test_acodec_used_when_probe_unavailable(
+        self,
+        mock_ffmpeg_cls: MagicMock,
+        mock_probe: MagicMock,
+        *,
+        make_pp,
+        tmp_path: Path,
+    ) -> None:
+        """ffprobeもffmpegも見つからない場合にinfoのacodecから推定されること"""
+        test_file = tmp_path / "test.opus"
+        test_file.write_bytes(b"content")
+        pp = make_pp()
+        info = {"filepath": str(test_file), "ext": "opus", "acodec": "opus"}
+
+        pp._normalize_file(str(test_file), info)
+
+        assert mock_ffmpeg_cls.call_args[1]["audio_codec"] == "libopus"
 
     @patch("yt_dlp_plugins.postprocessor.audio_normalize.FFmpegNormalize")
     def test_user_specified_overrides_inferred(

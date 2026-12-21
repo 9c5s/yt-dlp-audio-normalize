@@ -33,6 +33,10 @@ from typing import (
 
 from ffmpeg_normalize import FFmpegNormalize, FFmpegNormalizeError
 from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.postprocessor.ffmpeg import (  # pyright: ignore[reportMissingTypeStubs]
+    FFmpegPostProcessor,
+)
+from yt_dlp.utils import PostProcessingError
 
 if TYPE_CHECKING:
     from yt_dlp.extractor.common import _InfoDict  # pyright: ignore[reportPrivateUsage]
@@ -308,6 +312,28 @@ class AudioNormalizePP(PostProcessor):
                     self.report_warning(msg)
         return kwargs
 
+    def _probe_audio_codec(self, filepath: str) -> str | None:
+        """ファイルの実際の音声コーデック名を取得する 取得できない場合は None を返す"""
+        downloader = cast("Any", self)._downloader  # noqa: SLF001
+        prober = cast("Any", FFmpegPostProcessor(downloader))
+        try:
+            return cast("str | None", prober.get_audio_codec(filepath))
+        except PostProcessingError:
+            return None
+
+    @staticmethod
+    def _run_ffmpeg_normalize(
+        input_path: str, output_path: str, norm_kwargs: dict[str, Any]
+    ) -> None:
+        """正規化を実行し、ファイル単位の失敗を例外として送出する"""
+        norm = FFmpegNormalize(**norm_kwargs)
+        norm.add_media_file(input_path, output_path)
+        # 個々のファイルの失敗は例外にならず、status に記録される
+        norm.run_normalization()
+        for media_file in norm.media_files:
+            if media_file.status == "error":
+                raise FFmpegNormalizeError(media_file.error)
+
     def _normalize_file(self, filepath: str, information: _InfoDict) -> None:
         """指定されたファイルの音量を正規化する
 
@@ -332,14 +358,18 @@ class AudioNormalizePP(PostProcessor):
             return
 
         try:
+            # acodec は RFC 6381 表記 (mp4a.40.2 等) や音声抽出前の値の場合がある
+            acodec = self._probe_audio_codec(filepath)
+            if acodec:
+                information = cast("_InfoDict", {**information, "acodec": acodec})
             norm_kwargs = {
                 **self._infer_defaults(information),
                 **self._build_normalize_kwargs(),
             }
-            norm = FFmpegNormalize(**norm_kwargs)
-            norm.add_media_file(str(path), tmp_path)
-            norm.run_normalization()
-            shutil.move(tmp_path, str(path))
+            self._run_ffmpeg_normalize(str(path), tmp_path, norm_kwargs)
+            # dry_run や replaygain では出力ファイルが書き込まれない
+            if Path(tmp_path).stat().st_size > 0:
+                shutil.move(tmp_path, str(path))
             msg = f"音量正規化が完了しました: {path.name}"
             self.to_screen(msg)  # pyright: ignore[reportCallIssue]
         except (FFmpegNormalizeError, OSError) as e:
