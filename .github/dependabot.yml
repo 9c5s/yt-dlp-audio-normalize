@@ -4,8 +4,7 @@ updates:
     directory: "/"
     schedule:
       timezone: "Asia/Tokyo"
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "00:00"
     cooldown:
       default-days: 7
@@ -13,6 +12,7 @@ updates:
       actions:
         patterns: ["*"]
 
+  # 実行時の依存関係
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
@@ -20,8 +20,27 @@ updates:
       interval: "weekly"
       day: "monday"
       time: "00:00"
+    allow:
+      - dependency-type: "production"
     cooldown:
       default-days: 7
     groups:
       python-deps:
+        patterns: ["*"]
+
+  # 開発用の依存関係
+  - package-ecosystem: "uv"
+    directory: "/"
+    # 省略すると上の uv の設定と重複し, 設定全体がエラーになる
+    target-branch: "master"
+    schedule:
+      timezone: "Asia/Tokyo"
+      interval: "monthly"
+      time: "00:00"
+    allow:
+      - dependency-type: "development"
+    cooldown:
+      default-days: 7
+    groups:
+      python-dev-deps:
         patterns: ["*"]
