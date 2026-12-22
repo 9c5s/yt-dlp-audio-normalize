@@ -173,12 +173,30 @@ class TestBuildParamMap:
 
         assert result["--target-level"][0] == "target_level"
 
-    def test_list_params_excluded(self) -> None:
-        """list型パラメータがマッピングから除外されること"""
+    @pytest.mark.parametrize(
+        ("short_flag", "long_flag"),
+        [
+            ("-as", "--audio-streams"),
+            ("-ei", "--extra-input-options"),
+            ("-e", "--extra-output-options"),
+        ],
+    )
+    def test_list_params_included(self, short_flag: str, long_flag: str) -> None:
+        """list 型パラメータが短縮フラグと長形式フラグの両方で指定できること"""
         result = AudioNormalizePP._build_param_map()
 
-        param_names = {name for name, _ in result.values()}
-        assert "extra_input_options" not in param_names
+        assert result[short_flag] == result[long_flag]
+
+    @patch(
+        "yt_dlp_plugins.postprocessor.audio_normalize.get_type_hints",
+        return_value={"target_level": float, "unknown_list": list[str] | None},
+    )
+    def test_list_param_without_converter_excluded(self, mock_hints: MagicMock) -> None:
+        """変換方法が定義されていない list 型パラメータが除外されること"""
+        result = AudioNormalizePP._build_param_map.__wrapped__()
+
+        assert "--target-level" in result
+        assert "--unknown-list" not in result
 
     def test_dual_mono_flag_has_bool_type(self) -> None:
         """--dual-monoの型がboolであること"""
@@ -289,6 +307,91 @@ class TestBuildNormalizeKwargs:
 
         assert result["audio_codec"] == "aac"
 
+    def test_sample_rate_with_unit_passed_as_is(self, make_pp) -> None:
+        """単位付きのサンプルレートが ffmpeg-normalize にそのまま渡されること"""
+        pp = make_pp(["-ar", "48k"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {"sample_rate": "48k"}
+        pp.report_warning.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("arg", "expected"),
+        [
+            ("--target-level=-16", {"target_level": -16.0}),
+            ("-t=-16", {"target_level": -16.0}),
+            ("--dual-mono=true", {"dual_mono": True}),
+            ("--dual-mono=false", {"dual_mono": False}),
+            ("--pre-filter=volume=2", {"pre_filter": "volume=2"}),
+        ],
+    )
+    def test_value_joined_with_equal_sign(
+        self, make_pp, arg: str, expected: dict
+    ) -> None:
+        """= でつないだ値がフラグの値として扱われること"""
+        pp = make_pp([arg, "-c:a", "aac"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {**expected, "audio_codec": "aac"}
+
+    def test_invalid_value_joined_with_equal_sign_warns(self, make_pp) -> None:
+        """= でつないだ値を変換できない場合に警告が出て無視されること"""
+        pp = make_pp(["--target-level=loud"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {}
+        pp.report_warning.assert_called_once_with(
+            "無効な引数値です: --target-level loud"
+        )
+
+    def test_negated_bool_flag_becomes_false(self, make_pp) -> None:
+        """--no-で始まる bool 型フラグが False になること"""
+        pp = make_pp(["--no-keep-bit-depth"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {"keep_bit_depth": False}
+
+    def test_negated_non_bool_flag_ignored(self, make_pp) -> None:
+        """bool 型以外のフラグは --no-を付けても設定されないこと"""
+        pp = make_pp(["--no-target-level"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {}
+
+    @pytest.mark.parametrize(
+        ("args", "expected"),
+        [
+            (["-as", "0,2"], {"audio_streams": [0, 2]}),
+            (["-as", "1"], {"audio_streams": [1]}),
+            (["-ei", "-f mp3"], {"extra_input_options": ["-f", "mp3"]}),
+            (
+                ["-e", "-metadata 'title=a b'"],
+                {"extra_output_options": ["-metadata", "title=a b"]},
+            ),
+        ],
+    )
+    def test_list_param_split(self, make_pp, args: list[str], expected: dict) -> None:
+        """list 型パラメータの値が要素に分割されること"""
+        pp = make_pp(args)
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == expected
+
+    def test_invalid_audio_streams_warns(self, make_pp) -> None:
+        """音声ストリームの番号が整数でない場合に警告が出て無視されること"""
+        pp = make_pp(["-as", "a"])
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {}
+        pp.report_warning.assert_called_once_with("無効な引数値です: -as a")
+
     def test_unknown_flag_ignored(self, make_pp) -> None:
         """未知のフラグが無視されること"""
         pp = make_pp(["--unknown-flag", "value"])
@@ -355,6 +458,17 @@ class TestUsePostprocessorKwargs:
         result = pp._build_normalize_kwargs()
 
         assert result["dual_mono"] is False
+
+    def test_kwargs_list_param_split(self, make_pp) -> None:
+        """list 型パラメータの値が要素に分割されること"""
+        pp = make_pp(audio_streams="0,1", extra_output_options="-movflags +faststart")
+
+        result = pp._build_normalize_kwargs()
+
+        assert result == {
+            "audio_streams": [0, 1],
+            "extra_output_options": ["-movflags", "+faststart"],
+        }
 
     def test_ppa_overrides_kwargs(self, make_pp) -> None:
         """PPA引数とkwargsの両方が指定された場合、PPA引数が優先されること"""
@@ -574,7 +688,7 @@ class TestNormalizeFile:
         call_kwargs = mock_ffmpeg_cls.call_args[1]
         assert call_kwargs["audio_codec"] == "aac"
         assert call_kwargs["extension"] == "m4a"
-        assert call_kwargs["sample_rate"] == 44100
+        assert call_kwargs["sample_rate"] == "44100"
 
     @patch("yt_dlp_plugins.postprocessor.audio_normalize.FFmpegNormalize")
     def test_no_metadata_backward_compatible(
@@ -642,6 +756,15 @@ class TestRun:
         pp.run(info)
 
         pp._normalize_file.assert_not_called()
+
+    def test_without_filepath_warns(self, make_pp) -> None:
+        """infoにfilepathが存在しない場合、正規化できないことを警告すること"""
+        pp = make_pp()
+
+        pp.run({"title": "test"})
+
+        pp.report_warning.assert_called_once()
+        assert "when" in pp.report_warning.call_args.args[0]
 
     def test_returns_empty_list_and_info(self, make_pp) -> None:
         """戻り値が([], info)であること"""

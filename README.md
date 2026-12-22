@@ -6,13 +6,15 @@
 [![Python](https://img.shields.io/pypi/pyversions/yt-dlp-audio-normalize)](https://pypi.org/project/yt-dlp-audio-normalize/)
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-blue.svg)](LICENSE)
 
-[ffmpeg-normalize](https://github.com/slhck/ffmpeg-normalize) を使用した音量正規化のための yt-dlp PostProcessor プラグイン
+[ffmpeg-normalize](https://github.com/slhck/ffmpeg-normalize) を使用して、ダウンロードしたファイルの音量を正規化する yt-dlp の PostProcessor プラグインです。
 
 ## 要件
 
 - Python >= 3.11
 - yt-dlp
 - ffmpeg (システムにインストール済みであること)
+
+yt-dlp の `--ffmpeg-location` で指定した ffmpeg は、正規化にも使われます。
 
 ## インストール
 
@@ -30,33 +32,35 @@ yt-dlp --use-postprocessor AudioNormalize URL
 
 # パラメータを指定
 yt-dlp --use-postprocessor "AudioNormalize:target_level=-14.0;audio_codec=aac" URL
-
-# 実行タイミングを指定
-yt-dlp --use-postprocessor "AudioNormalize:when=pre_process" URL
 ```
 
-`when` を省略した場合、自動的に `after_move` で実行される。これにより、ファイルが最終パスに移動された後に音量正規化が行われる。
+正規化は、ファイルが最終的な保存先へ移動された後 (`after_move`) に実行されます。
+実行のタイミングを `when` で指定する必要はありません。
+`when=pre_process` や `when=after_video` を指定すると、処理するファイルの場所が yt-dlp から渡されないため、正規化は実行されず、警告が表示されます。
 
 ### --ppa (PostProcessor Arguments)
 
+`--ppa` では、パラメータをフラグの形式で指定できます。
+`--ppa` だけではプラグインが実行されないため、`--use-postprocessor` と併用します。
+
 ```bash
-yt-dlp --ppa "AudioNormalize:-t -14.0 -c:a aac -b:a 128k" URL
+yt-dlp --use-postprocessor AudioNormalize --ppa "AudioNormalize:-t -14.0 -c:a aac -b:a 128k" URL
 ```
 
-`--use-postprocessor` の kwargs と `--ppa` の両方が指定された場合、PPA が優先される。
+同じパラメータを両方で指定した場合は、`--ppa` の値が優先されます。
 
 ### 自動推定
 
-ダウンロード済みファイルのメタデータから以下のパラメータが自動的に設定される:
+次のパラメータは、指定を省略すると自動的に設定されます。
 
-| パラメータ | ソース | 説明 |
-| ---------- | ------ | ---- |
-| `extension` | `ext` | 出力ファイルの拡張子 |
-| `audio_codec` | ファイルの実際のコーデック | 音声コーデック(デコーダ名→エンコーダ名に自動変換、取得できない場合は `acodec` を使用) |
-| `sample_rate` | `asr` | サンプルレート(未取得時は 48000 Hz) |
-| `audio_bitrate` | `abr` | 音声ビットレート |
+| パラメータ | 説明 | 設定される値 |
+| ---------- | ---- | ------------ |
+| `extension` | 拡張子 | yt-dlp の `ext` |
+| `audio_codec` | 音声コーデック | 処理するファイルのコーデック (取得できない場合は yt-dlp の `acodec`) |
+| `sample_rate` | サンプルレート | 処理するファイルのサンプルレート (取得できない場合は yt-dlp の `asr`、`asr` もない場合は 48000 Hz) |
+| `audio_bitrate` | 音声ビットレート | yt-dlp の `abr` |
 
-ユーザーが明示的に指定した値は自動推定値より優先される。
+コーデック名は、`opus` なら `libopus` のように、対応する ffmpeg のエンコーダ名に変換されます。
 
 ### Python API
 
@@ -71,7 +75,18 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 
 ## サポートされるパラメータ
 
-`FFmpegNormalize.__init__()` のすべてのスカラーパラメータは、ロングフラグ(例: `--target-level`, `--audio-codec`)で自動的にサポートされる
+`FFmpegNormalize.__init__()` のすべてのパラメータを指定できます。
+`--use-postprocessor` では `target_level` のようなパラメータ名を使い、`--ppa` では `--target-level` のようなロングフラグか、後述のショートフラグを使います。
+
+真偽値のパラメータは、`--ppa` で `--no-keep-bit-depth` のように `--no-` を付けると無効になります。
+
+`-as` で選択しなかった音声ストリームは、`--keep-other-audio` を付けない限り出力に含まれません。
+
+ffmpeg の追加オプションは、全体を引用符で囲んで指定します。
+
+```bash
+yt-dlp --use-postprocessor AudioNormalize --ppa "AudioNormalize:-e '-movflags +faststart'" URL
+```
 
 ### ショートフラグ
 
@@ -87,6 +102,7 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 | `-ar` | `sample_rate` | サンプルレート |
 | `-ac` | `audio_channels` | 音声チャンネル数 |
 | `-koa` | `keep_original_audio` | 元の音声を保持 |
+| `-as` | `audio_streams` | 正規化する音声ストリームの番号(カンマ区切り) |
 | `-prf` | `pre_filter` | プリフィルター |
 | `-pof` | `post_filter` | ポストフィルター |
 | `-vn` | `video_disable` | 映像を無効化 |
@@ -94,6 +110,8 @@ with yt_dlp.YoutubeDL(opts) as ydl:
 | `-sn` | `subtitle_disable` | 字幕を無効化 |
 | `-mn` | `metadata_disable` | メタデータを無効化 |
 | `-cn` | `chapters_disable` | チャプターを無効化 |
+| `-ei` | `extra_input_options` | ffmpeg の追加の入力オプション |
+| `-e` | `extra_output_options` | ffmpeg の追加の出力オプション |
 | `-ofmt` | `output_format` | 出力フォーマット |
 | `-ext` | `extension` | 拡張子 |
 | `-d` | `debug` | デバッグモード |
