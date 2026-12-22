@@ -757,6 +757,15 @@ class TestRun:
 
         pp._normalize_file.assert_not_called()
 
+    def test_without_filepath_warns(self, make_pp) -> None:
+        """infoにfilepathが存在しない場合、正規化できないことを警告すること"""
+        pp = make_pp()
+
+        pp.run({"title": "test"})
+
+        pp.report_warning.assert_called_once()
+        assert "when" in pp.report_warning.call_args.args[0]
+
     def test_returns_empty_list_and_info(self, make_pp) -> None:
         """戻り値が([], info)であること"""
         pp = make_pp()

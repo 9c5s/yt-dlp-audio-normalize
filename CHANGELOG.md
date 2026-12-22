@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - yt-dlp の `--ffmpeg-location` が正規化に使われない不具合を修正
 - opus と ogg のカバー画像が正規化で失われる不具合を修正
 - 44.1 kHz の音声を `-x` で opus に変換した場合に正規化が失敗する不具合を修正
+- `when=pre_process` のように正規化できない時点を指定した場合に、警告なしで処理が省略される不具合を修正
 
 ## [0.4.0] - 2026-12-22
 

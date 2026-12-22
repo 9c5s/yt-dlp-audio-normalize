@@ -2,13 +2,16 @@
 
 使用方法:
     --use-postprocessor "AudioNormalize:target_level=-14.0;audio_codec=aac"
-    --ppa "AudioNormalize:-t -14.0 -c:a aac"
+    --use-postprocessor AudioNormalize --ppa "AudioNormalize:-t -14.0 -c:a aac"
+
+--ppa だけではプラグインが実行されないため、--use-postprocessor と併用する
 
 whenを省略した場合、yt-dlpのデフォルト(post_process)ではなくafter_moveで実行される。
 これにより、ファイルが最終パスに移動された後に音声正規化が行われる。
 when=post_processを明示指定した場合も、省略時と同様にafter_moveへ再配置される。
 yt-dlpがwhenをPPに渡す前にpopするため、省略と明示指定を区別できない。
-pre_process等の他のwhen値を指定した場合は再配置されない。
+pre_process等の他のwhen値を指定した場合は再配置されず、ファイルの場所が渡されない
+ため、警告を表示して正規化を省略する。
 """
 
 from __future__ import annotations
@@ -58,7 +61,7 @@ class AudioNormalizePP(PostProcessor):
 
     --ppa "AudioNormalize:ARGS" でffmpeg-normalizeのパラメータを上書きできる
     --use-postprocessor "AudioNormalize:key=value" でもパラメータを指定できる
-    FFmpegNormalize.__init__の全スカラーパラメータを長形式フラグで自動サポートし、
+    FFmpegNormalize.__init__の全パラメータを長形式フラグでサポートし、
     短縮フラグも提供する
     bool型パラメータは値なしフラグとして指定可能(例: --dual-mono)
     --no- を付けると無効化できる(例: --no-keep-bit-depth)
@@ -258,6 +261,12 @@ class AudioNormalizePP(PostProcessor):
         filepath = information.get("filepath")
         if filepath:
             self._normalize_file(filepath, information)
+        else:
+            msg = (
+                "ファイルの場所が渡されないため、音量を正規化できません。"
+                "when の指定を省略してください"
+            )
+            self.report_warning(msg)
         return [], information
 
     def _build_normalize_kwargs(self) -> dict[str, Any]:
@@ -429,7 +438,7 @@ class AudioNormalizePP(PostProcessor):
 
         一時ファイルに正規化した結果を出力し、成功した場合のみ元ファイルを置換する
         _infer_defaultsで推定したデフォルト値を適用するが、
-        ユーザーが明示指定した値(CLI/PPA)はsetdefaultにより上書きされない
+        ユーザーが明示指定した値(CLI/PPA)を優先する
         """
         path = Path(filepath)
         if not path.exists():

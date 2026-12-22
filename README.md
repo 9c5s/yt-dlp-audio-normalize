@@ -36,7 +36,7 @@ yt-dlp --use-postprocessor "AudioNormalize:target_level=-14.0;audio_codec=aac" U
 
 正規化は、ファイルが最終的な保存先へ移動された後 (`after_move`) に実行されます。
 実行のタイミングを `when` で指定する必要はありません。
-`when=pre_process` や `when=after_video` を指定すると、処理するファイルの場所が yt-dlp から渡されないため、正規化は実行されません。
+`when=pre_process` や `when=after_video` を指定すると、処理するファイルの場所が yt-dlp から渡されないため、正規化は実行されず、警告が表示されます。
 
 ### --ppa (PostProcessor Arguments)
 
